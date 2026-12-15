@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Digital Twin Mega-Factory — PT. Ronal Kentung</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Left Monitoring Dashboard -->
+      <aside id="dashboard" aria-label="Factory Monitoring Dashboard">
+        <div class="dashboard-header">
+          <div>
+            <div class="dashboard-title">DIGITAL TWIN MEGA-PLANT</div>
+            <div class="dashboard-subtitle">PT. Ronal Kentung · Industry 4.0 Command</div>
+          </div>
+          <button id="toggle-dashboard" class="icon-btn" type="button" title="Collapse / Expand Dashboard" aria-label="Toggle Dashboard">
+            ▾
+          </button>
+        </div>
+
+        <div id="dashboard-body">
+          <!-- Fleet KPI Row -->
+          <div class="kpi-grid">
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">MACHINES</div>
+              <div id="total-machines" class="dashboard-value">0</div>
+            </div>
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">ACTIVE</div>
+              <div id="active-machines" class="dashboard-value accent-green">0</div>
+            </div>
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">INACTIVE</div>
+              <div id="inactive-machines" class="dashboard-value accent-amber">0</div>
+            </div>
+          </div>
+
+          <!-- Live Plant Efficiency & Energy Row -->
+          <div class="kpi-grid">
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">OEE</div>
+              <div id="plant-oee" class="dashboard-value kpi-sm accent-blue">0%</div>
+            </div>
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">POWER</div>
+              <div id="plant-power" class="dashboard-value kpi-sm accent-amber">0 <span class="unit">kW</span></div>
+            </div>
+            <div class="dashboard-card kpi-card">
+              <div class="dashboard-label">HVAC FAN</div>
+              <div id="plant-hvac" class="dashboard-value kpi-sm accent-green">0%</div>
+            </div>
+          </div>
+
+          <!-- Production & Dual Conveyor Section -->
+          <div class="dashboard-card">
+            <div class="card-row">
+              <div>
+                <div class="dashboard-label">PRODUCTION COUNTER</div>
+                <div id="production-counter" class="dashboard-value accent-blue">0 <span class="unit">units</span></div>
+              </div>
+              <div class="conveyor-status-wrap">
+                <div class="dashboard-label">DUAL CONVEYOR</div>
+                <span id="conveyor-status-badge" class="status-badge status-running">
+                  <span class="status-indicator"></span>
+                  <span id="conveyor-status-text">RUNNING</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="telemetry-mini-row">
+              <span>Avg Plant Temp:</span>
+              <strong id="avg-plant-temp" class="temperature">-- °C</strong>
+            </div>
+
+            <div class="pipeline-strip">
+              <div class="pipe-stage">
+                <span class="pipe-label">MACHINED</span>
+                <span id="pipe-machined" class="pipe-val">0</span>
+              </div>
+              <span class="pipe-arrow">→</span>
+              <div class="pipe-stage">
+                <span class="pipe-label">QC PASS</span>
+                <span id="pipe-qc" class="pipe-val accent-green">0</span>
+              </div>
+              <span class="pipe-arrow">→</span>
+              <div class="pipe-stage">
+                <span class="pipe-label">DOCKED</span>
+                <span id="pipe-dock" class="pipe-val accent-blue">0</span>
+              </div>
+            </div>
+
+            <div class="line-status-row">
+              <span>Alpha: <strong id="line-alpha-state" class="accent-green">FLOWING</strong></span>
+              <span>Beta: <strong id="line-beta-state" class="accent-green">FLOWING</strong></span>
+            </div>
+
+            <div class="conveyor-controls">
+              <div class="slider-header">
+                <label for="conveyor-speed" class="dashboard-label">LINE SPEED</label>
+                <span id="conveyor-speed-value" class="speed-readout">3.5 m/s</span>
+              </div>
+              <input
+                id="conveyor-speed"
+                type="range"
+                min="0.5"
+                max="8.0"
+                step="0.5"
+                value="3.5"
+              />
+              <div class="control-actions">
+                <button id="toggle-conveyor" class="btn btn-primary" type="button">Pause Lines</button>
+                <button id="reset-camera" class="btn btn-secondary" type="button">Reset View</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Autonomous Logistics & Plant Overrides -->
+          <div class="dashboard-card">
+            <div class="dashboard-label">PLANT &amp; FLEET AUTOMATION</div>
+            <div class="control-actions two-rows">
+              <button id="toggle-fleet" class="btn btn-primary" type="button">Pause AGV/Forklifts</button>
+              <button id="toggle-crew" class="btn btn-primary" type="button">Pause Crew/Bots</button>
+              <button id="toggle-links" class="btn btn-primary" type="button">Flow Links: ON</button>
+              <button id="run-all-machines" class="btn btn-success" type="button">Run All Fleet</button>
+              <button id="stop-all-machines" class="btn btn-danger full-span" type="button">E-Stop All Plant</button>
+            </div>
+          </div>
+
+          <!-- Camera Quick Presets -->
+          <div class="section-heading">CAMERA VIEWS</div>
+          <div class="preset-grid six-presets">
+            <button type="button" class="btn-preset active" data-preset="overview">Mega Hall</button>
+            <button type="button" class="btn-preset" data-preset="alpha">Line Alpha</button>
+            <button type="button" class="btn-preset" data-preset="beta">Line Beta</button>
+            <button type="button" class="btn-preset" data-preset="dock">Loading Dock</button>
+            <button type="button" class="btn-preset" data-preset="control">Control Room</button>
+            <button type="button" class="btn-preset" data-preset="yard">Utility Yard</button>
+          </div>
+
+          <!-- Machine Telemetry List + Filter -->
+          <div class="telemetry-header">
+            <div class="section-heading">MACHINE TELEMETRY</div>
+            <div class="filter-pills">
+              <button type="button" class="filter-pill active" data-filter="ALL">All</button>
+              <button type="button" class="filter-pill" data-filter="RUNNING">Run</button>
+              <button type="button" class="filter-pill" data-filter="STOPPED">Stop</button>
+              <button type="button" class="filter-pill" data-filter="MAINTENANCE">Maint</button>
+            </div>
+          </div>
+          <div id="machine-list" class="machine-list">
+            <div class="empty-note">Loading machine fleet...</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Machine Information Panel -->
+      <aside id="machine-info" aria-label="Selected Machine Information" aria-hidden="true">
+        <div class="panel-header">
+          <div>
+            <span id="info-id" class="machine-id-pill">MCH-000</span>
+            <h3 id="info-name">Machine Name</h3>
+          </div>
+          <button id="close-machine-info" class="icon-btn" type="button" title="Close Panel" aria-label="Close Machine Information">
+            ×
+          </button>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-label">Machine Status</span>
+            <span id="info-status-badge" class="status-badge status-running">
+              <span class="status-indicator"></span>
+              <span id="info-status-text">RUNNING</span>
+            </span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Temperature</span>
+            <span id="info-temperature" class="info-value temperature">0.0 °C</span>
+          </div>
+
+          <div class="temp-bar-track">
+            <div id="info-temp-bar" class="temp-bar-fill"></div>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Power Draw</span>
+            <span id="info-power" class="info-value">0.0 kW</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Utilization</span>
+            <span id="info-utilization" class="info-value accent-blue">0%</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Production Zone</span>
+            <span id="info-zone" class="info-value">-</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Upstream Link</span>
+            <span id="info-upstream" class="info-value info-link-text">-</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Downstream Link</span>
+            <span id="info-downstream" class="info-value info-link-text">-</span>
+          </div>
+
+          <div class="info-item">
+            <span class="info-label">Position (X, Y, Z)</span>
+            <span id="info-position" class="info-value mono">-</span>
+          </div>
+        </div>
+
+        <div class="status-sim-section">
+          <div class="dashboard-label">SIMULATE MACHINE STATE</div>
+          <div class="status-btn-group">
+            <button type="button" class="btn-state" data-state="RUNNING">RUNNING</button>
+            <button type="button" class="btn-state" data-state="STOPPED">STOPPED</button>
+            <button type="button" class="btn-state" data-state="MAINTENANCE">MAINT</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Subtle bottom hint -->
+      <div id="viewport-hint">
+        Drag to orbit · Right-drag to pan · Scroll to zoom · Click any of 22 machines to inspect
+      </div>
+
+      <!-- Loading Progress & Asset Credits -->
+      <div id="loading-banner" role="status" aria-live="polite">
+        <span class="loading-dot"></span>
+        <span id="loading-text">Loading 3D Digital Twin models...</span>
+      </div>
+
+      <div id="asset-credits">
+        3D GLBs: Factory CAD · openflow3d · Microsoft PCF · Quaternius (CC-BY 4.0 / CC0)
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
