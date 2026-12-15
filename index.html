@@ -4,16 +4,28 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Digital Twin Mega-Factory — PT. Ronal Kentung</title>
+    <title>Digital Twin Giga-Factory — PT. Ronal Kentung</title>
   </head>
   <body>
     <div id="app">
+      <div id="command-rail" aria-label="Plant live status">
+        <div class="command-brand">
+          <span class="command-kicker">RONAL KENTUNG / LIVE DIGITAL TWIN</span>
+          <span class="command-title">GIGA-FACTORY <b>COMMAND</b></span>
+        </div>
+        <div class="command-metrics">
+          <span><i class="live-dot"></i> SYSTEM LIVE</span>
+          <span id="command-health">HEALTH 98.4%</span>
+          <span id="command-clock">00:00:00</span>
+        </div>
+      </div>
+
       <!-- Left Monitoring Dashboard -->
       <aside id="dashboard" aria-label="Factory Monitoring Dashboard">
         <div class="dashboard-header">
           <div>
-            <div class="dashboard-title">DIGITAL TWIN MEGA-PLANT</div>
-            <div class="dashboard-subtitle">PT. Ronal Kentung · Industry 4.0 Command</div>
+            <div class="dashboard-title">DIGITAL TWIN GIGA-PLANT</div>
+            <div class="dashboard-subtitle">PT. Ronal Kentung · 3-Hall Industrial Complex</div>
           </div>
           <button id="toggle-dashboard" class="icon-btn" type="button" title="Collapse / Expand Dashboard" aria-label="Toggle Dashboard">
             ▾
@@ -61,7 +73,7 @@
                 <div id="production-counter" class="dashboard-value accent-blue">0 <span class="unit">units</span></div>
               </div>
               <div class="conveyor-status-wrap">
-                <div class="dashboard-label">DUAL CONVEYOR</div>
+                <div class="dashboard-label">QUAD CONVEYOR</div>
                 <span id="conveyor-status-badge" class="status-badge status-running">
                   <span class="status-indicator"></span>
                   <span id="conveyor-status-text">RUNNING</span>
@@ -94,6 +106,10 @@
             <div class="line-status-row">
               <span>Alpha: <strong id="line-alpha-state" class="accent-green">FLOWING</strong></span>
               <span>Beta: <strong id="line-beta-state" class="accent-green">FLOWING</strong></span>
+            </div>
+            <div class="line-status-row">
+              <span>Gamma: <strong id="line-gamma-state" class="accent-green">FLOWING</strong></span>
+              <span>Delta: <strong id="line-delta-state" class="accent-green">FLOWING</strong></span>
             </div>
 
             <div class="conveyor-controls">
@@ -130,13 +146,16 @@
 
           <!-- Camera Quick Presets -->
           <div class="section-heading">CAMERA VIEWS</div>
-          <div class="preset-grid six-presets">
-            <button type="button" class="btn-preset active" data-preset="overview">Mega Hall</button>
-            <button type="button" class="btn-preset" data-preset="alpha">Line Alpha</button>
-            <button type="button" class="btn-preset" data-preset="beta">Line Beta</button>
-            <button type="button" class="btn-preset" data-preset="dock">Loading Dock</button>
-            <button type="button" class="btn-preset" data-preset="control">Control Room</button>
-            <button type="button" class="btn-preset" data-preset="yard">Utility Yard</button>
+          <div class="preset-grid nine-presets">
+            <button type="button" class="btn-preset active" data-preset="overview">Mega Campus</button>
+            <button type="button" class="btn-preset" data-preset="hall1">Hall 1 · CNC</button>
+            <button type="button" class="btn-preset" data-preset="hall2">Hall 2 · EV/Bot</button>
+            <button type="button" class="btn-preset" data-preset="hall3">Hall 3 · Data</button>
+            <button type="button" class="btn-preset" data-preset="dock">4-Bay Dock</button>
+            <button type="button" class="btn-preset" data-preset="port">Cargo Port</button>
+            <button type="button" class="btn-preset" data-preset="energy">Wind &amp; Solar</button>
+            <button type="button" class="btn-preset" data-preset="control">SCADA Deck</button>
+            <button type="button" class="btn-preset" data-preset="plaza">Eco-Plaza</button>
           </div>
 
           <!-- Machine Telemetry List + Filter -->
@@ -228,8 +247,24 @@
 
       <!-- Subtle bottom hint -->
       <div id="viewport-hint">
-        Drag to orbit · Right-drag to pan · Scroll to zoom · Click any of 22 machines to inspect
+        Drag to orbit · Right-drag to pan · Scroll to zoom · Click any of 46 machines across 3 mega-halls
       </div>
+
+      <button id="cinematic-toggle" type="button" aria-pressed="false">
+        <span class="cinematic-icon">◉</span>
+        <span id="cinematic-label">Start cinematic tour</span>
+      </button>
+
+      <aside id="event-feed" aria-label="Live plant events">
+        <div class="event-feed-header">
+          <div>
+            <span class="event-kicker">AUTONOMOUS FEED</span>
+            <strong>PLANT PULSE</strong>
+          </div>
+          <span class="event-live"><i></i> LIVE</span>
+        </div>
+        <div id="event-list"></div>
+      </aside>
 
       <!-- Loading Progress & Asset Credits -->
       <div id="loading-banner" role="status" aria-live="polite">
@@ -238,7 +273,7 @@
       </div>
 
       <div id="asset-credits">
-        3D GLBs: Factory CAD · openflow3d · Microsoft PCF · Quaternius (CC-BY 4.0 / CC0)
+        3D GLBs: NVIDIA SimReady · openflow3d · Quaternius · Kenney · DuanHangyu · ArRoouf (CC0 / CC-BY / Apache-2.0)
       </div>
     </div>
 

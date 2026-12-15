@@ -20,8 +20,26 @@ const CAMERA_PRESETS = {
   beta: { pos: new THREE.Vector3(12, 14, 42), target: new THREE.Vector3(0, 2, 19) },
   dock: { pos: new THREE.Vector3(86, 22, 32), target: new THREE.Vector3(54, 3, 0) },
   control: { pos: new THREE.Vector3(0, 11.5, -24), target: new THREE.Vector3(0, 8.5, -36) },
-  yard: { pos: new THREE.Vector3(-94, 34, 60), target: new THREE.Vector3(-42, 3, 16) }
+  yard: { pos: new THREE.Vector3(-94, 34, 60), target: new THREE.Vector3(-42, 3, 16) },
+  hall1: { pos: new THREE.Vector3(-12, 14, 4), target: new THREE.Vector3(0, 2, -19) },
+  hall2: { pos: new THREE.Vector3(12, 14, 42), target: new THREE.Vector3(0, 2, 19) },
+  hall3: { pos: new THREE.Vector3(0, 11.5, -24), target: new THREE.Vector3(0, 8.5, -36) },
+  port: { pos: new THREE.Vector3(92, 24, 22), target: new THREE.Vector3(68, 3, 0) },
+  energy: { pos: new THREE.Vector3(-98, 28, 56), target: new THREE.Vector3(-64, 3, 20) },
+  plaza: { pos: new THREE.Vector3(0, 12, 92), target: new THREE.Vector3(0, 1, 52) }
 };
+
+const CINEMATIC_PRESETS = [
+  'overview',
+  'hall1',
+  'hall2',
+  'hall3',
+  'dock',
+  'port',
+  'energy',
+  'control',
+  'plaza'
+];
 
 const camera = new THREE.PerspectiveCamera(
   48,
@@ -677,6 +695,72 @@ const stateButtons = Array.from(document.querySelectorAll('.btn-state'));
 
 const loadingBannerEl = document.getElementById('loading-banner');
 const loadingTextEl = document.getElementById('loading-text');
+const commandClockEl = document.getElementById('command-clock');
+const commandHealthEl = document.getElementById('command-health');
+const cinematicToggleBtn = document.getElementById('cinematic-toggle');
+const cinematicLabelEl = document.getElementById('cinematic-label');
+const eventListEl = document.getElementById('event-list');
+
+let cinematicMode = false;
+let cinematicIndex = 0;
+let cinematicTimer = 0;
+let commandSecond = -1;
+let eventTimer = 0;
+
+const plantEventTemplates = [
+  { tone: 'success', text: '<b>Line Alpha</b> synchronized with QC cell.' },
+  { tone: 'success', text: '<b>AGV-04</b> completed autonomous transfer.' },
+  { tone: '', text: '<b>SCADA mesh</b> latency normalized at 18 ms.' },
+  { tone: 'warn', text: '<b>Thermal watch</b> active on press cluster.' },
+  { tone: 'success', text: '<b>Dock Bay 2</b> confirmed outbound cargo.' },
+  { tone: '', text: '<b>Solar array</b> output mapped to plant bus.' },
+  { tone: 'success', text: '<b>QC laser</b> completed zero-defect scan.' }
+];
+
+function pushPlantEvent(template = plantEventTemplates[Math.floor(Math.random() * plantEventTemplates.length)]) {
+  if (!eventListEl) return;
+  const item = document.createElement('div');
+  item.className = `event-item ${template.tone}`;
+  item.innerHTML = `
+    <i></i>
+    <span class="event-copy">${template.text}</span>
+    <span class="event-time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+  `;
+  eventListEl.prepend(item);
+  while (eventListEl.children.length > 3) {
+    eventListEl.lastElementChild.remove();
+  }
+}
+
+function setCinematicMode(enabled) {
+  cinematicMode = enabled;
+  cinematicTimer = 0;
+  cinematicToggleBtn?.classList.toggle('active', enabled);
+  cinematicToggleBtn?.setAttribute('aria-pressed', String(enabled));
+  if (cinematicLabelEl) {
+    cinematicLabelEl.textContent = enabled ? 'Stop cinematic tour' : 'Start cinematic tour';
+  }
+  if (enabled) {
+    cinematicIndex = 0;
+    flyCameraTo(CAMERA_PRESETS.overview.pos, CAMERA_PRESETS.overview.target);
+    pushPlantEvent({ tone: 'success', text: '<b>Cinematic command</b> tour initialized.' });
+  }
+}
+
+function advanceCinematicTour() {
+  cinematicIndex = (cinematicIndex + 1) % CINEMATIC_PRESETS.length;
+  const presetName = CINEMATIC_PRESETS[cinematicIndex];
+  const preset = CAMERA_PRESETS[presetName];
+  if (!preset) return;
+  flyCameraTo(preset.pos, preset.target);
+  const button = presetButtons.find((btn) => btn.dataset.preset === presetName);
+  for (const b of presetButtons) b.classList.toggle('active', b === button);
+}
+
+cinematicToggleBtn?.addEventListener('click', () => setCinematicMode(!cinematicMode));
+
+pushPlantEvent({ tone: 'success', text: '<b>Plant mesh</b> synchronized across all zones.' });
+pushPlantEvent({ tone: '', text: '<b>Digital twin</b> telemetry stream is nominal.' });
 
 function getStatusClass(status) {
   if (status === 'RUNNING') return 'status-running';
@@ -2225,6 +2309,38 @@ function animate(time) {
   const rawDelta = timer.getDelta();
   const delta = Number.isFinite(rawDelta) ? Math.min(Math.max(rawDelta, 0), 0.1) : 0;
   const elapsed = Number.isFinite(timer.getElapsed()) ? timer.getElapsed() : 0;
+
+  const currentSecond = Math.floor(elapsed);
+  if (currentSecond !== commandSecond) {
+    commandSecond = currentSecond;
+    if (commandClockEl) {
+      commandClockEl.textContent = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      });
+    }
+    if (commandHealthEl) {
+      const activeCount = machines.filter((machine) => machine.userData.status === 'RUNNING').length;
+      const health = machines.length ? 92 + (activeCount / machines.length) * 7.5 : 98.4;
+      commandHealthEl.textContent = `HEALTH ${health.toFixed(1)}%`;
+    }
+  }
+
+  if (cinematicMode) {
+    cinematicTimer += delta;
+    if (cinematicTimer >= 7.2) {
+      cinematicTimer = 0;
+      advanceCinematicTour();
+    }
+  }
+
+  eventTimer += delta;
+  if (eventTimer >= 5.8) {
+    eventTimer = 0;
+    pushPlantEvent();
+  }
 
   // Smooth camera preset / focus tween
   if (cameraTween) {
