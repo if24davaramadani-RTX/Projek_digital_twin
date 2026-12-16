@@ -136,11 +136,34 @@
           <div class="dashboard-card">
             <div class="dashboard-label">PLANT &amp; FLEET AUTOMATION</div>
             <div class="control-actions two-rows">
-              <button id="toggle-fleet" class="btn btn-primary" type="button">Pause AGV/Forklifts</button>
+              <button id="toggle-fleet" class="btn btn-primary" type="button">Pause Logistics Fleet</button>
               <button id="toggle-crew" class="btn btn-primary" type="button">Pause Crew/Bots</button>
               <button id="toggle-links" class="btn btn-primary" type="button">Flow Links: ON</button>
               <button id="run-all-machines" class="btn btn-success" type="button">Run All Fleet</button>
               <button id="stop-all-machines" class="btn btn-danger full-span" type="button">E-Stop All Plant</button>
+            </div>
+          </div>
+
+          <div class="dashboard-card thermal-card">
+            <div class="thermal-card-header">
+              <div>
+                <div class="dashboard-label">LIVE THERMAL MAP</div>
+                <div class="thermal-description">Machine temperature overlay</div>
+              </div>
+              <button
+                id="toggle-thermal-view"
+                class="thermal-toggle"
+                type="button"
+                aria-pressed="false"
+              >
+                <span class="thermal-toggle-dot"></span>
+                <span id="thermal-toggle-label">OFF</span>
+              </button>
+            </div>
+            <div class="thermal-legend" aria-label="Temperature scale: cool to hot">
+              <span>COOL</span>
+              <div class="thermal-gradient"></div>
+              <span>HOT</span>
             </div>
           </div>
 
@@ -151,6 +174,7 @@
             <button type="button" class="btn-preset" data-preset="hall1">Hall 1 · CNC</button>
             <button type="button" class="btn-preset" data-preset="hall2">Hall 2 · EV/Bot</button>
             <button type="button" class="btn-preset" data-preset="hall3">Hall 3 · Data</button>
+            <button type="button" class="btn-preset" data-preset="skyway">Aerial Skyway</button>
             <button type="button" class="btn-preset" data-preset="dock">4-Bay Dock</button>
             <button type="button" class="btn-preset" data-preset="port">Cargo Port</button>
             <button type="button" class="btn-preset" data-preset="energy">Wind &amp; Solar</button>

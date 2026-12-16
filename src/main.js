@@ -15,18 +15,19 @@ scene.background = new THREE.Color(0x0b1622);
 scene.fog = new THREE.FogExp2(0x0b1622, 0.00105);
 
 const CAMERA_PRESETS = {
-  overview: { pos: new THREE.Vector3(68, 44, 78), target: new THREE.Vector3(0, 3, 6) },
-  alpha: { pos: new THREE.Vector3(-12, 14, 4), target: new THREE.Vector3(0, 2, -19) },
-  beta: { pos: new THREE.Vector3(12, 14, 42), target: new THREE.Vector3(0, 2, 19) },
+  overview: { pos: new THREE.Vector3(72, 46, 86), target: new THREE.Vector3(0, 3, 2) },
+  alpha: { pos: new THREE.Vector3(-44, 18, -4), target: new THREE.Vector3(0, 3, -28) },
+  beta: { pos: new THREE.Vector3(44, 18, 4), target: new THREE.Vector3(0, 3, 28) },
   dock: { pos: new THREE.Vector3(86, 22, 32), target: new THREE.Vector3(54, 3, 0) },
   control: { pos: new THREE.Vector3(0, 11.5, -24), target: new THREE.Vector3(0, 8.5, -36) },
   yard: { pos: new THREE.Vector3(-94, 34, 60), target: new THREE.Vector3(-42, 3, 16) },
-  hall1: { pos: new THREE.Vector3(-12, 14, 4), target: new THREE.Vector3(0, 2, -19) },
-  hall2: { pos: new THREE.Vector3(12, 14, 42), target: new THREE.Vector3(0, 2, 19) },
-  hall3: { pos: new THREE.Vector3(0, 11.5, -24), target: new THREE.Vector3(0, 8.5, -36) },
+  hall1: { pos: new THREE.Vector3(-44, 18, -4), target: new THREE.Vector3(0, 3, -28) },
+  hall2: { pos: new THREE.Vector3(44, 18, 4), target: new THREE.Vector3(0, 3, 28) },
+  hall3: { pos: new THREE.Vector3(16, 16, -4), target: new THREE.Vector3(0, 6, -36) },
+  skyway: { pos: new THREE.Vector3(0, 13.8, 18), target: new THREE.Vector3(0, 9.8, 0) },
   port: { pos: new THREE.Vector3(92, 24, 22), target: new THREE.Vector3(68, 3, 0) },
   energy: { pos: new THREE.Vector3(-98, 28, 56), target: new THREE.Vector3(-64, 3, 20) },
-  plaza: { pos: new THREE.Vector3(0, 12, 92), target: new THREE.Vector3(0, 1, 52) }
+  plaza: { pos: new THREE.Vector3(0, 18, 96), target: new THREE.Vector3(0, 2, 52) }
 };
 
 const CINEMATIC_PRESETS = [
@@ -34,6 +35,7 @@ const CINEMATIC_PRESETS = [
   'hall1',
   'hall2',
   'hall3',
+  'skyway',
   'dock',
   'port',
   'energy',
@@ -47,6 +49,8 @@ const camera = new THREE.PerspectiveCamera(
   0.2,
   1500
 );
+camera.fov = window.innerWidth / window.innerHeight < 1.25 ? 58 : 48;
+camera.updateProjectionMatrix();
 camera.position.copy(CAMERA_PRESETS.overview.pos);
 
 // ==========================================
@@ -81,6 +85,9 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(CAMERA_PRESETS.overview.target);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.65;
+controls.zoomSpeed = 0.8;
+controls.panSpeed = 0.7;
 controls.maxPolarAngle = Math.PI / 2.03;
 controls.minDistance = 6;
 controls.maxDistance = 185;
@@ -607,12 +614,39 @@ const STATUS_COLORS = {
   MAINTENANCE: 0xffb547
 };
 
+const thermalGradientCanvas = document.createElement('canvas');
+thermalGradientCanvas.width = 128;
+thermalGradientCanvas.height = 128;
+const thermalGradientContext = thermalGradientCanvas.getContext('2d');
+if (!thermalGradientContext) throw new Error('Unable to create thermal map texture.');
+const thermalGradient = thermalGradientContext.createRadialGradient(64, 64, 4, 64, 64, 64);
+thermalGradient.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+thermalGradient.addColorStop(0.42, 'rgba(255, 255, 255, 0.52)');
+thermalGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+thermalGradientContext.fillStyle = thermalGradient;
+thermalGradientContext.fillRect(0, 0, 128, 128);
+
+const thermalGradientTexture = new THREE.CanvasTexture(thermalGradientCanvas);
+thermalGradientTexture.colorSpace = THREE.SRGBColorSpace;
+let thermalViewEnabled = false;
+
+function updateThermalOverlay(machine) {
+  const { thermalMesh, temperature } = machine.userData;
+  if (!thermalMesh) return;
+
+  const intensity = THREE.MathUtils.clamp((temperature - 25) / 55, 0, 1);
+  thermalMesh.material.color.setHSL(0.58 * (1 - intensity), 0.96, 0.54);
+  thermalMesh.material.opacity = 0.24 + intensity * 0.42;
+  thermalMesh.visible = thermalViewEnabled;
+}
+
 const machines = [];
 const machineById = new Map();
 const products = [];
 const feederSpurs = []; // Physical conveyor spurs linking machines <-> main belts
 const robotArmRigs = [];
 const agvShuttles = [];
+const aerialCouriers = [];
 const forklifts = [];
 const actors = [];
 const hvacMixers = [];
@@ -629,8 +663,36 @@ const conveyorState = {
   length: 72,
   topY: 1.1,
   lines: [
-    { name: 'alpha', z: -19, dir: 1, sensorX: 33.5, qcOutId: 'MCH-020', blocked: false, ledMat: null, flashTimer: 0 },
-    { name: 'beta', z: 19, dir: -1, sensorX: -33.5, qcOutId: 'MCH-021', blocked: false, ledMat: null, flashTimer: 0 }
+    {
+      name: 'alpha',
+      z: -19,
+      dir: 1,
+      sensorX: 33.5,
+      qcOutId: 'MCH-020',
+      blocked: false,
+      ledMat: null,
+      flashTimer: 0,
+      treadMesh: null,
+      treadOffset: 0,
+      treadSpacing: 0,
+      treadCount: 0,
+      treadY: 0
+    },
+    {
+      name: 'beta',
+      z: 19,
+      dir: -1,
+      sensorX: -33.5,
+      qcOutId: 'MCH-021',
+      blocked: false,
+      ledMat: null,
+      flashTimer: 0,
+      treadMesh: null,
+      treadOffset: 0,
+      treadSpacing: 0,
+      treadCount: 0,
+      treadY: 0
+    }
   ]
 };
 
@@ -700,6 +762,8 @@ const commandHealthEl = document.getElementById('command-health');
 const cinematicToggleBtn = document.getElementById('cinematic-toggle');
 const cinematicLabelEl = document.getElementById('cinematic-label');
 const eventListEl = document.getElementById('event-list');
+const thermalToggleBtn = document.getElementById('toggle-thermal-view');
+const thermalToggleLabelEl = document.getElementById('thermal-toggle-label');
 
 let cinematicMode = false;
 let cinematicIndex = 0;
@@ -710,6 +774,7 @@ let eventTimer = 0;
 const plantEventTemplates = [
   { tone: 'success', text: '<b>Line Alpha</b> synchronized with QC cell.' },
   { tone: 'success', text: '<b>AGV-04</b> completed autonomous transfer.' },
+  { tone: 'success', text: '<b>Air Courier AC-03</b> delivered a priority payload.' },
   { tone: '', text: '<b>SCADA mesh</b> latency normalized at 18 ms.' },
   { tone: 'warn', text: '<b>Thermal watch</b> active on press cluster.' },
   { tone: 'success', text: '<b>Dock Bay 2</b> confirmed outbound cargo.' },
@@ -758,6 +823,16 @@ function advanceCinematicTour() {
 }
 
 cinematicToggleBtn?.addEventListener('click', () => setCinematicMode(!cinematicMode));
+
+thermalToggleBtn?.addEventListener('click', () => {
+  thermalViewEnabled = !thermalViewEnabled;
+  thermalToggleBtn.classList.toggle('active', thermalViewEnabled);
+  thermalToggleBtn.setAttribute('aria-pressed', String(thermalViewEnabled));
+  if (thermalToggleLabelEl) {
+    thermalToggleLabelEl.textContent = thermalViewEnabled ? 'ON' : 'OFF';
+  }
+  for (const machine of machines) updateThermalOverlay(machine);
+});
 
 pushPlantEvent({ tone: 'success', text: '<b>Plant mesh</b> synchronized across all zones.' });
 pushPlantEvent({ tone: '', text: '<b>Digital twin</b> telemetry stream is nominal.' });
@@ -883,7 +958,7 @@ function updateDashboardUI() {
       : 'RUNNING';
 
   toggleConveyorBtn.textContent = conveyorState.running ? 'Pause Lines' : 'Start Lines';
-  toggleFleetBtn.textContent = fleetRunning ? 'Pause AGV/Forklifts' : 'Resume AGV/Forklifts';
+  toggleFleetBtn.textContent = fleetRunning ? 'Pause Logistics Fleet' : 'Resume Logistics Fleet';
   toggleCrewBtn.textContent = crewRunning ? 'Pause Crew/Bots' : 'Resume Crew/Bots';
   toggleLinksBtn.textContent = showFlowLinks ? 'Flow Links: ON' : 'Flow Links: OFF';
 
@@ -995,6 +1070,7 @@ function selectMachine(machine, focusCamera = false) {
   machineInfoEl.setAttribute('aria-hidden', 'false');
 
   if (focusCamera) {
+    if (cinematicMode) setCinematicMode(false);
     const [mx, , mz] = machine.userData.basePosition;
     const target = new THREE.Vector3(mx, 2.0, mz);
     const camOffset = mz < 0 ? new THREE.Vector3(8, 10, 14) : new THREE.Vector3(8, 10, -14);
@@ -1389,6 +1465,25 @@ async function loadMachineModel(config) {
     beaconGroup.add(beaconOrb);
     pivot.add(beaconGroup);
 
+    const thermalMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: thermalGradientTexture,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false
+      })
+    );
+    thermalMesh.rotation.x = -Math.PI / 2;
+    thermalMesh.position.set(position[0], 0.08, position[2]);
+    thermalMesh.scale.set(Math.max(size.x, size.z) * 2.8, Math.max(size.x, size.z) * 2.8, 1);
+    thermalMesh.renderOrder = 1;
+    thermalMesh.userData.isHelperOverlay = true;
+    thermalMesh.visible = thermalViewEnabled;
+    scene.add(thermalMesh);
+
     const ringRadius = Math.max(size.x, size.z) * 0.65;
     const ringGeo = new THREE.RingGeometry(ringRadius - 0.16, ringRadius, 48);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -1425,7 +1520,8 @@ async function loadMachineModel(config) {
       maintenanceTemp: 34.5,
       basePosition: [...position],
       beaconMat,
-      selectionRing
+      selectionRing,
+      thermalMesh
     };
 
     machines.push(pivot);
@@ -1434,6 +1530,7 @@ async function loadMachineModel(config) {
     scene.add(pivot);
 
     updateMachineBeacon(pivot);
+    updateThermalOverlay(pivot);
     updateDashboardUI();
   } catch (error) {
     console.error('Failed to load machine model:', path, error);
@@ -1514,6 +1611,35 @@ async function loadDualInstancedConveyors() {
     instanced.instanceMatrix.needsUpdate = true;
     scene.add(instanced);
 
+    const treadCount = Math.ceil(totalLength / 0.8);
+    const treadSpacing = totalLength / treadCount;
+    const treadGeometry = new THREE.BoxGeometry(0.08, 0.024, 1.12);
+    const treadMaterial = new THREE.MeshStandardMaterial({
+      color: 0x718096,
+      metalness: 0.28,
+      roughness: 0.68
+    });
+
+    for (const line of conveyorState.lines) {
+      line.treadCount = treadCount;
+      line.treadSpacing = treadSpacing;
+      line.treadY = segH + 0.012;
+      line.treadMesh = new THREE.InstancedMesh(treadGeometry, treadMaterial, treadCount);
+      line.treadMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      line.treadMesh.receiveShadow = true;
+
+      for (let i = 0; i < treadCount; i++) {
+        const x = -totalLength / 2 + i * treadSpacing;
+        dummy.position.set(x, line.treadY, line.z);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        line.treadMesh.setMatrixAt(i, dummy.matrix);
+      }
+
+      line.treadMesh.instanceMatrix.needsUpdate = true;
+      scene.add(line.treadMesh);
+    }
+
     buildAllConnectedSpurs(segH, euroboxGltf.scene);
     spawnMovingProducts(segH, euroboxGltf.scene);
   } catch (error) {
@@ -1576,7 +1702,7 @@ function spawnMovingProducts(surfaceY, euroboxScene) {
         product.scale.setScalar(0.88);
       }
 
-      product.position.set(minX + (span / perLine) * i, surfaceY - 0.01, line.z);
+      product.position.set(minX + (span / perLine) * i, surfaceY + 0.03, line.z);
       product.userData = { lineIndex, countedThisPass: false };
       products.push(product);
       scene.add(product);
@@ -1763,6 +1889,137 @@ async function loadExteriorTrucksAndHVAC() {
 // 17. AUTONOMOUS LOGISTICS FLEET (SHUFFLE AMRs & FORKLIFTS)
 // ==========================================
 
+function createAerialCourier(payloadScene, config, index) {
+  const mesh = new THREE.Group();
+  mesh.name = `Air Courier AC-${String(index + 1).padStart(2, '0')}`;
+
+  const frameMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.62,
+    roughness: 0.34
+  });
+  const propellerMaterial = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    metalness: 0.45,
+    roughness: 0.38
+  });
+  const accentMaterial = new THREE.MeshStandardMaterial({
+    color: config.accent,
+    emissive: config.accent,
+    emissiveIntensity: 0.55,
+    metalness: 0.3,
+    roughness: 0.3
+  });
+  const cableMaterial = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    metalness: 0.5,
+    roughness: 0.42
+  });
+  const rotorGuardMaterial = new THREE.MeshBasicMaterial({
+    color: config.accent,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+
+  box(mesh, 'Courier chassis', [0, 0.12, 0], [1.12, 0.28, 0.78], frameMaterial);
+  box(mesh, 'Courier top shell', [0, 0.29, 0], [0.72, 0.08, 0.58], accentMaterial);
+  box(mesh, 'Courier nose light', [0.57, 0.15, 0], [0.08, 0.1, 0.22], accentMaterial, false);
+
+  const rotorPositions = [
+    [-0.88, -0.64],
+    [-0.88, 0.64],
+    [0.88, -0.64],
+    [0.88, 0.64]
+  ];
+  const propellers = [];
+
+  rotorPositions.forEach(([x, z], rotorIndex) => {
+    const armLength = Math.hypot(x, z);
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(armLength, 0.07, 0.09),
+      frameMaterial
+    );
+    arm.position.set(x / 2, 0.15, z / 2);
+    arm.rotation.y = -Math.atan2(z, x);
+    arm.castShadow = true;
+    mesh.add(arm);
+
+    cylinder(mesh, 'Rotor motor', [x, 0.24, z], 0.1, 0.1, 0.14, frameMaterial, 12);
+
+    const propeller = new THREE.Group();
+    propeller.position.set(x, 0.34, z);
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.82, 0.025, 0.075),
+      propellerMaterial
+    );
+    blade.castShadow = true;
+    propeller.add(blade);
+    mesh.add(propeller);
+    propellers.push({ mesh: propeller, direction: rotorIndex % 2 === 0 ? 1 : -1 });
+
+    const rotorGuard = new THREE.Mesh(
+      new THREE.TorusGeometry(0.44, 0.025, 8, 24),
+      rotorGuardMaterial
+    );
+    rotorGuard.position.set(x, 0.34, z);
+    rotorGuard.rotation.x = Math.PI / 2;
+    mesh.add(rotorGuard);
+
+    const navigationLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 10, 10),
+      accentMaterial
+    );
+    navigationLight.position.set(x, 0.27, z);
+    mesh.add(navigationLight);
+  });
+
+  for (const x of [-0.57, 0.57]) {
+    box(mesh, 'Landing strut', [x, -0.13, 0], [0.055, 0.34, 0.055], frameMaterial);
+    box(mesh, 'Landing skid', [x, -0.3, 0], [0.055, 0.05, 0.72], frameMaterial);
+  }
+
+  for (const x of [-0.25, 0.25]) {
+    for (const z of [-0.2, 0.2]) {
+      cylinder(mesh, 'Cargo suspension cable', [x, -0.25, z], 0.012, 0.012, 0.5, cableMaterial, 6);
+    }
+  }
+
+  const { pivot: payload } = buildNormalizedModel(payloadScene, {
+    targetFootprint: 0.78,
+    centerXZ: true
+  });
+  const payloadBaseY = -0.82;
+  payload.position.y = payloadBaseY;
+  mesh.add(payload);
+
+  const strobe = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 10, 10),
+    new THREE.MeshBasicMaterial({ color: config.accent })
+  );
+  strobe.position.set(0, 0.4, 0);
+  mesh.add(strobe);
+
+  mesh.position.set(config.x, config.altitude, config.z);
+  mesh.scale.setScalar(1.2);
+  mesh.rotation.y = config.dir > 0 ? 0 : Math.PI;
+
+  return {
+    mesh,
+    payload,
+    payloadBaseY,
+    propellers,
+    strobe,
+    direction: config.dir,
+    speed: config.speed,
+    minX: -46,
+    maxX: 46,
+    baseAltitude: config.altitude,
+    phase: index * 1.7
+  };
+}
+
 async function loadAutonomousVehicles() {
   try {
     const [shuttleGltf, forkliftGltf, euroboxGltf, palletLoadGltf] = await Promise.all([
@@ -1868,6 +2125,18 @@ async function loadAutonomousVehicles() {
     parkedFl.position.set(47.2, 0, -23.0);
     parkedFl.rotation.y = Math.PI;
     scene.add(parkedFl);
+
+    const courierConfigs = [
+      { x: -34, z: -2.8, dir: 1, speed: 2.5, altitude: 9.5, accent: 0x38bdf8 },
+      { x: 2, z: 0, dir: -1, speed: 1.2, altitude: 9.8, accent: 0x22d3a6 },
+      { x: 34, z: 2.8, dir: -1, speed: 2.4, altitude: 9.7, accent: 0xffb547 }
+    ];
+
+    courierConfigs.forEach((config, index) => {
+      const courier = createAerialCourier(euroboxGltf.scene, config, index);
+      scene.add(courier.mesh);
+      aerialCouriers.push(courier);
+    });
   } catch (error) {
     console.error('Failed to load autonomous vehicles:', error);
   }
@@ -2235,6 +2504,7 @@ stopAllBtn.addEventListener('click', () => {
 });
 
 resetCameraBtn.addEventListener('click', () => {
+  if (cinematicMode) setCinematicMode(false);
   for (const b of presetButtons) {
     b.classList.toggle('active', b.dataset.preset === 'overview');
   }
@@ -2245,6 +2515,7 @@ for (const btn of presetButtons) {
   btn.addEventListener('click', () => {
     const preset = CAMERA_PRESETS[btn.dataset.preset];
     if (!preset) return;
+    if (cinematicMode) setCinematicMode(false);
     for (const b of presetButtons) {
       b.classList.toggle('active', b === btn);
     }
@@ -2276,6 +2547,7 @@ for (const btn of stateButtons) {
 // ==========================================
 
 const timer = new THREE.Timer();
+const conveyorTreadDummy = new THREE.Object3D();
 let simAccumulator = 0;
 
 function stepMachineSimulation(elapsed) {
@@ -2297,6 +2569,7 @@ function stepMachineSimulation(elapsed) {
 
     const desired = targetTemp + wave;
     data.temperature += (desired - data.temperature) * 0.14;
+    updateThermalOverlay(machines[i]);
   }
 
   updateDashboardUI();
@@ -2422,6 +2695,24 @@ function animate(time) {
     }
   }
 
+  for (const line of conveyorState.lines) {
+    if (!line.treadMesh || !conveyorState.running || line.blocked) continue;
+
+    line.treadOffset = (line.treadOffset + conveyorState.speed * delta) % line.treadSpacing;
+    const minX = -conveyorState.length / 2;
+
+    for (let i = 0; i < line.treadCount; i++) {
+      const wrappedOffset =
+        (i * line.treadSpacing + line.dir * line.treadOffset + conveyorState.length) %
+        conveyorState.length;
+      conveyorTreadDummy.position.set(minX + wrappedOffset, line.treadY, line.z);
+      conveyorTreadDummy.updateMatrix();
+      line.treadMesh.setMatrixAt(i, conveyorTreadDummy.matrix);
+    }
+
+    line.treadMesh.instanceMatrix.needsUpdate = true;
+  }
+
   // Optical gate LED flashes (turns amber if QC cell holds the line)
   for (const line of conveyorState.lines) {
     if (!line.ledMat) continue;
@@ -2487,6 +2778,28 @@ function animate(time) {
       }
       if (fl.beacon) {
         fl.beacon.visible = Math.sin(elapsed * 10) > -0.3;
+      }
+    }
+
+    for (const courier of aerialCouriers) {
+      courier.mesh.position.x += courier.direction * courier.speed * delta;
+      if (courier.mesh.position.x >= courier.maxX) {
+        courier.mesh.position.x = courier.maxX;
+        courier.direction = -1;
+        courier.mesh.rotation.y = Math.PI;
+      } else if (courier.mesh.position.x <= courier.minX) {
+        courier.mesh.position.x = courier.minX;
+        courier.direction = 1;
+        courier.mesh.rotation.y = 0;
+      }
+
+      const bob = Math.sin(elapsed * 1.8 + courier.phase);
+      courier.mesh.position.y = courier.baseAltitude + bob * 0.06;
+      courier.payload.position.y = courier.payloadBaseY + bob * 0.025;
+      courier.strobe.visible = Math.sin(elapsed * 8 + courier.phase) > 0;
+
+      for (const propeller of courier.propellers) {
+        propeller.mesh.rotation.y += delta * 38 * propeller.direction;
       }
     }
   }
@@ -2571,7 +2884,9 @@ window.addEventListener('resize', () => {
   const height = window.innerHeight;
 
   camera.aspect = width / height;
+  camera.fov = width / height < 1.25 ? 58 : 48;
   camera.updateProjectionMatrix();
 
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(width, height);
 });
